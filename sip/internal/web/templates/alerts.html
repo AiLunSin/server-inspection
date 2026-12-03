@@ -13,7 +13,7 @@
       <td>{{.Level}}</td>
       <td>{{.HostID}}</td>
       <td>{{.ItemKey}}{{if .Instance}}:{{.Instance}}{{end}}</td>
-      <td>{{printf "%.1f" .Value}}</td>
+      <td>{{.DisplayValue}}</td>
       <td>{{.Status}}</td>
       <td>{{.LastAt.Format "2006-01-02 15:04:05"}}</td>
       <td>

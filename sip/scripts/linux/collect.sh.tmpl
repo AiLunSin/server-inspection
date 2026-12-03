@@ -1,10 +1,27 @@
 export LC_ALL=C LANG=C
 echo '@@sip:begin'
+{{if .SysInfo}}echo '@@sip:section sys.uname'; uname -srm 2>/dev/null || echo unknown{{end}}
+{{if .Load}}echo '@@sip:section proc.loadavg'; cat /proc/loadavg 2>/dev/null{{end}}
 {{if .CPU}}echo '@@sip:section proc.stat.1'; cat /proc/stat{{end}}
 {{if .CPU}}echo '@@sip:section clock'; getconf CLK_TCK 2>/dev/null || echo 100{{end}}
-{{if .Mem}}echo '@@sip:section proc.meminfo'; cat /proc/meminfo{{end}}
-{{if .CPU}}
-if sleep {{.Gap}} 2>/dev/null; then :; else sleep 1; fi
-echo '@@sip:section proc.stat.2'; cat /proc/stat
+{{if .Mem}}echo '@@sip:section proc.meminfo'; cat /proc/meminfo 2>/dev/null{{end}}
+{{if .Disk}}echo '@@sip:section df.usage'; df -Pk 2>/dev/null{{end}}
+{{if .DiskInode}}echo '@@sip:section df.inode'; df -Pki 2>/dev/null{{end}}
+{{if .DiskIO}}echo '@@sip:section proc.diskstats.1'; cat /proc/diskstats 2>/dev/null{{end}}
+{{if .ProcCount}}echo '@@sip:section proc.count'; ps -e -o pid= 2>/dev/null | wc -l{{end}}
+{{range .Services}}
+if command -v systemctl >/dev/null 2>&1; then
+  echo '@@sip:section unit:{{.}}'; systemctl is-active '{{.}}' 2>/dev/null | head -n1
+else
+  echo '@@sip:section unit:{{.}}'; if ps -e -o comm= 2>/dev/null | grep -qx '{{.}}'; then echo active; else echo inactive; fi
+fi
 {{end}}
+{{range .Processes}}
+echo '@@sip:section proc:{{.}}'; if command -v pgrep >/dev/null 2>&1; then pgrep -fc '{{.}}' 2>/dev/null | head -n1; else ps -e -o comm= 2>/dev/null | grep -cx '{{.}}'; fi
+{{end}}
+{{if .NeedSleep}}
+if sleep {{.Gap}} 2>/dev/null; then :; else sleep 1; fi
+{{end}}
+{{if .CPU}}echo '@@sip:section proc.stat.2'; cat /proc/stat{{end}}
+{{if .DiskIO}}echo '@@sip:section proc.diskstats.2'; cat /proc/diskstats 2>/dev/null{{end}}
 echo '@@sip:end'

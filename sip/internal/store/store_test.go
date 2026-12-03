@@ -16,9 +16,10 @@ func TestMigrationAndRepos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = st.Close() })
 	ctx := context.Background()
 
-	if v, err := st.SchemaVersion(); err != nil || v != 1 {
+	if v, err := st.SchemaVersion(); err != nil || v != 5 {
 		t.Fatalf("schema version = %d, err=%v", v, err)
 	}
 
@@ -71,7 +72,7 @@ func TestMigrationAndRepos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st2.Close()
-	if v, _ := st2.SchemaVersion(); v != 1 {
+	if v, _ := st2.SchemaVersion(); v != 5 {
 		t.Fatalf("migration not idempotent: %d", v)
 	}
 }

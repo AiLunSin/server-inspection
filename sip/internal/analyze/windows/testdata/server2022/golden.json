@@ -1,0 +1,17 @@
+{
+  "input": {
+    "want": ["sys.info", "cpu.usage", "mem.usage", "disk.usage", "service.state", "proc.count"],
+    "sections": {
+      "win.json": "{\"os\":{\"caption\":\"Microsoft Windows Server 2022\",\"version\":\"10.0.20348\"},\"cpu\":{\"percent_processor_time\":37.5},\"mem\":{\"total_kb\":1000,\"free_kb\":400},\"disk\":[{\"device_id\":\"C:\",\"size\":1000,\"free_space\":200}],\"svc\":{\"MSSQLSERVER\":\"Stopped\",\"W3SVC\":\"Running\"},\"proc_count\":42,\"collected\":[\"os\",\"cpu\",\"mem\",\"disk\",\"svc\",\"proc_count\"]}"
+    }
+  },
+  "expected": [
+    {"key": "sys.info", "instance": "", "status": "ok", "value": 0, "detail_contains": {"caption": "Windows"}},
+    {"key": "cpu.usage", "instance": "", "status": "ok", "value": 37.5},
+    {"key": "mem.usage", "instance": "", "status": "ok", "value": 60},
+    {"key": "disk.usage", "instance": "C:", "status": "ok", "value": 80},
+    {"key": "service.state", "instance": "MSSQLSERVER", "status": "ok", "value": 0, "detail_contains": {"state": "Stopped"}},
+    {"key": "service.state", "instance": "W3SVC", "status": "ok", "value": 1, "detail_contains": {"state": "Running"}},
+    {"key": "proc.count", "instance": "", "status": "ok", "value": 42}
+  ]
+}

@@ -15,7 +15,12 @@ source scripts/dev-env.sh      # bash（Git Bash / Linux / macOS）
 . .\scripts\dev-env.ps1        # PowerShell
 bash scripts/gate.sh           # 本地门禁 = CI 门禁
 bash scripts/gate.sh fast      # 跳过 -race 与 CGO_ENABLED=0 构建
+bash scripts/acceptance.sh     # demo 端到端验收（T40，18 项检查）
 ```
+
+> Windows PowerShell 默认执行策略会拦截 `.ps1`。首次使用时先执行
+> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`（仅当前进程生效）。
+> `dev-env.ps1` 保存为带 UTF-8 BOM，否则 PowerShell 5.1 会把中文注释按 ANSI 读坏。
 
 `dev-env.sh` 会设置：
 
@@ -26,13 +31,15 @@ bash scripts/gate.sh fast      # 跳过 -race 与 CGO_ENABLED=0 构建
 | `CC` | `gcc` | cgo 编译器 |
 | `CGO_CFLAGS` / `CGO_LDFLAGS` | `--sysroot=<.tools/mingw64>` | 见下 |
 | `GOTOOLCHAIN` | `local` | 禁止 go 自动联网下载工具链 |
+| `GOCACHE` / `GOTMPDIR` / `TMP` / `TEMP` | 项目内 `.gocache` / `.tmpgo` | 规避 Windows `%TEMP%` 与 go-build 缓存的 `Access is denied` |
 
 ### 为什么需要 `--sysroot`
 
 这套 gcc 是 msys2 的 ucrt64 构建，编译期 sysroot 硬编码为 `/ucrt64`。搬到
 `.tools/mingw64` 后 `gcc -print-sysroot` 仍返回 `/ucrt64`，于是找不到
 `stddef.h` / `stdio.h` / crt 对象，报 `fatal error: stddef.h: No such file or directory`。
-显式传 `--sysroot` 指回本地目录即可；**不要**去系统盘建 `C:\ucrt64` 绕开。
+显式传 `--sysroot` 指回本地目录即可；**不要**去系统盘建 `C:\ucrt64` 绕开。`dev-env.sh` 与
+`dev-env.ps1` 都已设置 `CGO_CFLAGS` / `CGO_LDFLAGS`。
 
 ## 重建 MinGW-w64（约 90MB，清华源 1–2 分钟）
 

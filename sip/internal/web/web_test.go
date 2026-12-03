@@ -25,6 +25,9 @@ func newTestServer(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	if err := st.SeedDemo(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	hash, err := auth.HashPassword("pw")
 	if err != nil {
 		t.Fatal(err)

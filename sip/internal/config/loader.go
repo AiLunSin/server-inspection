@@ -93,6 +93,12 @@ func applyDefaults(cfg *model.Config) {
 	if c.Retry.Max == 0 {
 		c.Retry.Max = 3
 	}
+	if cfg.Notify.SuppressWindow == 0 {
+		cfg.Notify.SuppressWindow = model.Duration(10 * time.Minute)
+	}
+	if cfg.Notify.RepeatInterval == 0 {
+		cfg.Notify.RepeatInterval = model.Duration(time.Hour)
+	}
 	if len(c.Retry.Backoff) == 0 {
 		c.Retry.Backoff = []model.Duration{
 			model.Duration(time.Second),

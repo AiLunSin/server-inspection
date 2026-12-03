@@ -83,8 +83,16 @@ type pageData struct {
 	Alerts     []model.Alert
 	HostCount  int
 	Firing     int
+	Healthy    int
+	Warning    int
+	Critical   int
 	Latest     *model.Run
 	HostStatus map[string]string
+
+	Host        *model.Host
+	HostHealth  model.Health
+	HostSamples []model.Sample
+	Trends      []trendSeries
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data pageData) {

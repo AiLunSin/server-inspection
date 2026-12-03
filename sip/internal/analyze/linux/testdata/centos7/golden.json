@@ -1,0 +1,19 @@
+{
+  "input": {
+    "want": ["cpu.usage", "mem.usage", "disk.usage"],
+    "disks": ["/"],
+    "gap_ms": 500,
+    "sections": {
+      "proc.stat.1": "cpu  1000 0 500 8500 0 0 0 0 0 0",
+      "proc.stat.2": "cpu  1100 0 600 8800 0 0 0 0 0 0",
+      "clock": "100",
+      "proc.meminfo": "MemTotal: 4000000 kB\nMemFree: 500000 kB\nBuffers: 200000 kB\nCached: 800000 kB\nSwapTotal: 0 kB\n",
+      "df.usage": "Filesystem     1024-blocks      Used Available Capacity Mounted on\n/dev/mapper/centos-root 100000 90000 10000 90% /\n"
+    }
+  },
+  "expected": [
+    {"key": "cpu.usage", "instance": "", "status": "ok", "value": 40},
+    {"key": "mem.usage", "instance": "", "status": "ok", "value": 62.5},
+    {"key": "disk.usage", "instance": "/", "status": "ok", "value": 90}
+  ]
+}

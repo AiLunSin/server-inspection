@@ -1,0 +1,17 @@
+{
+  "input": {
+    "want": ["sys.info", "cpu.usage", "mem.usage", "disk.usage", "proc.count", "service.state"],
+    "sections": {
+      "win.json": "{\"os\":{\"caption\":\"Microsoft Windows NT 10.0.26100.0\",\"version\":\"10.0.26100.0\"},\"proc_count\":357,\"svc\":{\"Spooler\":\"Running\",\"Winmgmt\":\"AccessDenied\"},\"svc_errors\":{\"Winmgmt\":\"permission denied\"},\"errors\":{\"cpu\":\"GetSystemTimes failed\",\"mem\":\"GlobalMemoryStatusEx failed\",\"disk\":\"no fixed drive matched\"},\"collected\":[\"os\",\"proc_count\",\"svc\"]}"
+    }
+  },
+  "expected": [
+    {"key": "sys.info", "instance": "", "status": "ok", "value": 0, "detail_contains": {"caption": "Windows"}},
+    {"key": "cpu.usage", "instance": "", "status": "bad_data", "value": 0, "detail_contains": {"error": "GetSystemTimes"}},
+    {"key": "mem.usage", "instance": "", "status": "bad_data", "value": 0, "detail_contains": {"error": "GlobalMemoryStatusEx"}},
+    {"key": "disk.usage", "instance": "", "status": "bad_data", "value": 0, "detail_contains": {"error": "no fixed drive"}},
+    {"key": "proc.count", "instance": "", "status": "ok", "value": 357},
+    {"key": "service.state", "instance": "Spooler", "status": "ok", "value": 1, "detail_contains": {"state": "Running"}},
+    {"key": "service.state", "instance": "Winmgmt", "status": "ok", "value": 0, "detail_contains": {"state": "AccessDenied", "error": "permission denied"}}
+  ]
+}

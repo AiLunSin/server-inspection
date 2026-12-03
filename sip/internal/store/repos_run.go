@@ -210,12 +210,12 @@ func (s *Store) MarkRunStatus(ctx context.Context, id string, status model.RunSt
 // UpsertHostRun 幂等写入单主机结果。
 func (s *Store) UpsertHostRun(ctx context.Context, hr model.HostRun) error {
 	_, err := s.write.ExecContext(ctx, `
-INSERT INTO run_hosts (run_id, host_id, status, error_code, error_msg, duration_ms)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO run_hosts (run_id, host_id, status, health, error_code, error_msg, duration_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(run_id, host_id) DO UPDATE SET
-  status = excluded.status, error_code = excluded.error_code,
+  status = excluded.status, health = excluded.health, error_code = excluded.error_code,
   error_msg = excluded.error_msg, duration_ms = excluded.duration_ms`,
-		hr.RunID, hr.HostID, hr.Status, hr.ErrorCode, hr.ErrorMsg, hr.DurationMS)
+		hr.RunID, hr.HostID, hr.Status, string(hr.Health), hr.ErrorCode, hr.ErrorMsg, hr.DurationMS)
 	return wrapStoreErr(err)
 }
 
@@ -325,7 +325,7 @@ FROM runs ORDER BY planned_at DESC LIMIT ? OFFSET ?`, limit, offset)
 // ListHostRuns 返回一次 run 的主机结果。
 func (s *Store) ListHostRuns(ctx context.Context, runID string) ([]model.HostRun, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT run_id, host_id, status, error_code, error_msg, duration_ms
+SELECT run_id, host_id, status, health, error_code, error_msg, duration_ms
 FROM run_hosts WHERE run_id = ? ORDER BY host_id`, runID)
 	if err != nil {
 		return nil, wrapStoreErr(err)
@@ -334,9 +334,11 @@ FROM run_hosts WHERE run_id = ? ORDER BY host_id`, runID)
 	var out []model.HostRun
 	for rows.Next() {
 		var hr model.HostRun
-		if err := rows.Scan(&hr.RunID, &hr.HostID, &hr.Status, &hr.ErrorCode, &hr.ErrorMsg, &hr.DurationMS); err != nil {
+		var health string
+		if err := rows.Scan(&hr.RunID, &hr.HostID, &hr.Status, &health, &hr.ErrorCode, &hr.ErrorMsg, &hr.DurationMS); err != nil {
 			return nil, wrapStoreErr(err)
 		}
+		hr.Health = model.Health(health)
 		out = append(out, hr)
 	}
 	return out, rows.Err()

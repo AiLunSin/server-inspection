@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main>
+  <h1>主机 {{.Host.Name}}</h1>
+  <p class="hint">
+    {{.Host.Address}}:{{.Host.Port}} · {{.Host.OSFamily}} ·
+    最近健康 <span class="health-{{.HostHealth}}">{{.HostHealth}}</span>
+  </p>
+
+  <h2>最近一次采集</h2>
+  {{if .HostSamples}}
+  <table>
+    <tr><th>采集项</th><th>实例</th><th>值</th><th>状态</th></tr>
+    {{range .HostSamples}}
+    <tr>
+      <td>{{.Key}}</td>
+      <td>{{if .Instance}}{{.Instance}}{{else}}—{{end}}</td>
+      <td>{{printf "%.1f" .Value}}{{if .Unit}} {{.Unit}}{{end}}</td>
+      <td>{{.Status}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="empty">最近一次巡检没有该主机明细（可能采集失败或尚未巡检）。</div>
+  {{end}}
+
+  <h2>7 天趋势（小时均值）</h2>
+  {{range .Trends}}
+  <div class="trend">
+    <div class="trend-head">{{.Key}}{{if .Instance}} ({{.Instance}}){{end}} · 最新 {{printf "%.1f" .Latest}} {{.Unit}}</div>
+    <div class="bars">
+      {{range .Points}}<i style="height:{{.Height}}%" title="{{.Label}} {{printf "%.1f" .Value}}"></i>{{end}}
+    </div>
+  </div>
+  {{else}}
+  <div class="empty">暂无 rollup 数据；维护任务会在整点后聚合上一小时。</div>
+  {{end}}
+</main>
+</body>
+</html>

@@ -4,11 +4,15 @@ import "encoding/json"
 
 // WinPayload 是 Windows 端 `ConvertTo-Json` 输出（design §5.4）。
 type WinPayload struct {
-	OS   WinOS             `json:"os"`
-	CPU  WinCPU            `json:"cpu"`
-	Mem  WinMem            `json:"mem"`
-	Disk []WinDisk         `json:"disk"`
-	Svc  map[string]string `json:"svc"`
+	OS        WinOS             `json:"os"`
+	CPU       WinCPU            `json:"cpu"`
+	Mem       WinMem            `json:"mem"`
+	Disk      []WinDisk         `json:"disk"`
+	Svc       map[string]string `json:"svc"`
+	SvcErrors map[string]string `json:"svc_errors"`
+	Errors    map[string]string `json:"errors"`
+	ProcCount int               `json:"proc_count"`
+	Collected []string          `json:"collected"`
 }
 
 // WinOS 操作系统信息。

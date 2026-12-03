@@ -125,16 +125,18 @@ SELECT id, at, actor, action, target, result, ip FROM audit_logs ORDER BY id DES
 // UpsertAlert 按 fingerprint 幂等写入告警。
 func (s *Store) UpsertAlert(ctx context.Context, a model.Alert) error {
 	_, err := s.write.ExecContext(ctx, `
-INSERT INTO alerts (id, fingerprint, run_id, host_id, item_key, instance, rule_id, level, status,
+INSERT INTO alerts (id, fingerprint, task_id, run_id, host_id, item_key, instance, rule_id, level, status, sample_status, streak,
   value, threshold, first_at, last_at, acked_at, resolved_at, last_notified_at, notify_error)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(fingerprint) DO UPDATE SET
-  run_id = excluded.run_id, level = excluded.level, status = excluded.status,
-  value = excluded.value, threshold = excluded.threshold, last_at = excluded.last_at,
+  task_id = excluded.task_id, run_id = excluded.run_id, level = excluded.level, status = excluded.status,
+  sample_status = excluded.sample_status,
+  streak = excluded.streak, value = excluded.value, threshold = excluded.threshold,
+  first_at = excluded.first_at, last_at = excluded.last_at,
   acked_at = excluded.acked_at, resolved_at = excluded.resolved_at,
   last_notified_at = excluded.last_notified_at, notify_error = excluded.notify_error`,
-		a.ID, a.Fingerprint, a.RunID, a.HostID, string(a.ItemKey), a.Instance, a.RuleID,
-		string(a.Level), string(a.Status), a.Value, a.Threshold, ts(a.FirstAt), ts(a.LastAt),
+		a.ID, a.Fingerprint, a.TaskID, a.RunID, a.HostID, string(a.ItemKey), a.Instance, a.RuleID,
+		string(a.Level), string(a.Status), a.SampleStatus, a.Streak, a.Value, a.Threshold, ts(a.FirstAt), ts(a.LastAt),
 		nullTime(a.AckedAt), nullTime(a.ResolvedAt), nullTime(a.LastNotifiedAt), a.NotifyError)
 	return wrapStoreErr(err)
 }
@@ -145,7 +147,7 @@ func (s *Store) ListAlerts(ctx context.Context, limit int) ([]model.Alert, error
 		limit = 100
 	}
 	rows, err := s.read.QueryContext(ctx, `
-SELECT id, fingerprint, run_id, host_id, item_key, instance, rule_id, level, status,
+SELECT id, fingerprint, task_id, run_id, host_id, item_key, instance, rule_id, level, status, sample_status, streak,
   value, threshold, first_at, last_at, acked_at, resolved_at, last_notified_at, notify_error
 FROM alerts ORDER BY last_at DESC LIMIT ?`, limit)
 	if err != nil {
@@ -166,7 +168,7 @@ FROM alerts ORDER BY last_at DESC LIMIT ?`, limit)
 // GetAlert 按 ID 读取告警。
 func (s *Store) GetAlert(ctx context.Context, id string) (*model.Alert, error) {
 	row := s.read.QueryRowContext(ctx, `
-SELECT id, fingerprint, run_id, host_id, item_key, instance, rule_id, level, status,
+SELECT id, fingerprint, task_id, run_id, host_id, item_key, instance, rule_id, level, status, sample_status, streak,
   value, threshold, first_at, last_at, acked_at, resolved_at, last_notified_at, notify_error
 FROM alerts WHERE id = ?`, id)
 	return scanAlert(row)
@@ -174,10 +176,10 @@ FROM alerts WHERE id = ?`, id)
 
 func scanAlert(row rowScanner) (*model.Alert, error) {
 	var a model.Alert
-	var itemKey, level, status, firstAt, lastAt string
+	var itemKey, level, status, sampleStatus, firstAt, lastAt string
 	var acked, resolved, notified sql.NullString
-	if err := row.Scan(&a.ID, &a.Fingerprint, &a.RunID, &a.HostID, &itemKey, &a.Instance,
-		&a.RuleID, &level, &status, &a.Value, &a.Threshold, &firstAt, &lastAt,
+	if err := row.Scan(&a.ID, &a.Fingerprint, &a.TaskID, &a.RunID, &a.HostID, &itemKey, &a.Instance,
+		&a.RuleID, &level, &status, &sampleStatus, &a.Streak, &a.Value, &a.Threshold, &firstAt, &lastAt,
 		&acked, &resolved, &notified, &a.NotifyError); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -187,6 +189,7 @@ func scanAlert(row rowScanner) (*model.Alert, error) {
 	a.ItemKey = model.ItemKey(itemKey)
 	a.Level = model.Severity(level)
 	a.Status = model.AlertStatus(status)
+	a.SampleStatus = sampleStatus
 	a.FirstAt, _ = time.Parse(time.RFC3339Nano, firstAt)
 	a.LastAt, _ = time.Parse(time.RFC3339Nano, lastAt)
 	a.AckedAt = parseNullTime(acked)

@@ -1,15 +1,39 @@
-# goreleaser 配置占位（M3 / T33 完善）
-# CGO_ENABLED=0 单二进制，目标平台 linux/windows/darwin。
 version: 2
 project_name: sip
+
+before:
+  hooks:
+    - go mod tidy
+
 builds:
   - id: sip
     main: ./cmd/sip
+    binary: sip
     env:
       - CGO_ENABLED=0
     goos: [linux, windows, darwin]
     goarch: [amd64, arm64]
     ldflags:
       - -s -w -X main.version={{.Version}}
+
 archives:
-  - formats: [binary]
+  - id: default
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"

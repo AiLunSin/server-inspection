@@ -1,0 +1,19 @@
+{
+  "input": {
+    "want": ["disk.usage", "proc.count", "proc.state", "service.state"],
+    "disks": ["/"],
+    "gap_ms": 0,
+    "sections": {
+      "df.usage": "Filesystem           1024-blocks      Used Available Capacity Mounted on\noverlay                 100000     50000     50000      50% /\n",
+      "proc.count": "57",
+      "proc:nginx": "0",
+      "unit:nginx": "inactive"
+    }
+  },
+  "expected": [
+    {"key": "disk.usage", "instance": "/", "status": "ok", "value": 50},
+    {"key": "proc.count", "instance": "", "status": "ok", "value": 57},
+    {"key": "proc.state", "instance": "nginx", "status": "ok", "value": 0},
+    {"key": "service.state", "instance": "nginx", "status": "ok", "value": 0, "detail_contains": {"state": "inactive"}}
+  ]
+}

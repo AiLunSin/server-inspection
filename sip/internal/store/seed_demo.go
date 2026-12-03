@@ -89,7 +89,7 @@ func (s *Store) SeedDemo(ctx context.Context) error {
 			{host: "web-01", vals: dr.web, diskIns: "/"},
 			{host: "win-db-01", vals: dr.db, diskIns: "C:"},
 		} {
-			if err := s.UpsertHostRun(ctx, model.HostRun{RunID: run.ID, HostID: hv.host, Status: "ok", DurationMS: 120}); err != nil {
+			if err := s.UpsertHostRun(ctx, model.HostRun{RunID: run.ID, HostID: hv.host, Status: "ok", Health: dr.overall, DurationMS: 120}); err != nil {
 				return err
 			}
 			var samples []model.Sample
@@ -113,19 +113,19 @@ func (s *Store) SeedDemo(ctx context.Context) error {
 		{
 			ID: "alt_demo_firing", Fingerprint: "demo-cpu-web-01", RunID: "rpt_demo_critical",
 			HostID: "web-01", ItemKey: model.ItemCPUUsage, RuleID: "cpu.usage",
-			Level: model.SeverityWarning, Status: model.AlertFiring, Value: 76,
+			Level: model.SeverityWarning, Status: model.AlertFiring, SampleStatus: "ok", Value: 76,
 			Threshold: "warning>=70", FirstAt: now.Add(-90 * time.Minute), LastAt: now.Add(-5 * time.Minute),
 		},
 		{
 			ID: "alt_demo_pending", Fingerprint: "demo-mem-win-db-01", RunID: "rpt_demo_critical",
 			HostID: "win-db-01", ItemKey: model.ItemMemUsage, RuleID: "mem.usage",
-			Level: model.SeverityWarning, Status: model.AlertPending, Value: 88,
+			Level: model.SeverityWarning, Status: model.AlertPending, SampleStatus: "ok", Value: 88,
 			Threshold: "warning>=80", FirstAt: now.Add(-10 * time.Minute), LastAt: now,
 		},
 		{
 			ID: "alt_demo_resolved", Fingerprint: "demo-disk-web-01", RunID: "rpt_demo_warning",
 			HostID: "web-01", ItemKey: model.ItemDiskUsage, Instance: "/", RuleID: "disk.usage",
-			Level: model.SeverityWarning, Status: model.AlertResolved, Value: 63,
+			Level: model.SeverityWarning, Status: model.AlertResolved, SampleStatus: "ok", Value: 63,
 			Threshold: "warning>=80", FirstAt: now.Add(-3 * time.Hour), LastAt: now.Add(-2 * time.Hour),
 		},
 	}

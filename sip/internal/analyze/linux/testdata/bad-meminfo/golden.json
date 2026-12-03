@@ -1,0 +1,13 @@
+{
+  "input": {
+    "want": ["mem.usage"],
+    "disks": [],
+    "gap_ms": 0,
+    "sections": {
+      "sys.uname": "Linux 5.15.0 x86_64"
+    }
+  },
+  "expected": [
+    {"key": "mem.usage", "instance": "", "status": "bad_data", "value": 0}
+  ]
+}

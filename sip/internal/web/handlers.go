@@ -76,12 +76,16 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	n, _ := s.store.HostCount(r.Context())
 	firing, _ := s.store.CountAlertsByStatus(r.Context(), model.AlertFiring)
 	latest, _ := s.store.LatestRun(r.Context())
+	counts, _ := s.store.LatestHealthCounts(r.Context())
 	s.render(w, "index.html", pageData{
 		Title:     "总览",
 		Page:      "index",
 		User:      s.actor(r),
 		HostCount: n,
 		Firing:    firing,
+		Healthy:   counts[model.HealthHealthy],
+		Warning:   counts[model.HealthWarning],
+		Critical:  counts[model.HealthCritical],
 		Latest:    latest,
 	})
 }

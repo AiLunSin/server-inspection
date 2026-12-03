@@ -73,6 +73,7 @@ type SMTPConfig struct {
 	Host        string   `yaml:"host"`
 	Port        int      `yaml:"port"`
 	StartTLS    bool     `yaml:"starttls"`
+	Username    string   `yaml:"username"`
 	From        string   `yaml:"from"`
 	To          []string `yaml:"to"`
 	PasswordEnv string   `yaml:"password_env"`
@@ -82,8 +83,10 @@ type SMTPConfig struct {
 
 // NotifyConfig 通知渠道集合。
 type NotifyConfig struct {
-	Webhook *WebhookConfig `yaml:"webhook"`
-	SMTP    *SMTPConfig    `yaml:"smtp"`
+	Webhook        *WebhookConfig `yaml:"webhook"`
+	SMTP           *SMTPConfig    `yaml:"smtp"`
+	SuppressWindow Duration       `yaml:"suppress_window"`
+	RepeatInterval Duration       `yaml:"repeat_interval"`
 }
 
 // Config 是 YAML 唯一配置源（ADR-003）。

@@ -29,6 +29,7 @@ const (
 	CodeOSUnsupported     = "E_OS_UNSUPPORTED"
 	CodeStoreWrite        = "E_STORE_WRITE"
 	CodeStoreBusy         = "E_STORE_BUSY"
+	CodeInternal          = "E_INTERNAL"
 	CodeConfigMissing     = "E_CONFIG_MISSING"
 	CodeConfigSyntax      = "E_CONFIG_SYNTAX"
 	CodeConfigRequired    = "E_CONFIG_REQUIRED"

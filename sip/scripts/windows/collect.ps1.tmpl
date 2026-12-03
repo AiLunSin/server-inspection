@@ -1,0 +1,149 @@
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$out = [ordered]@{}
+$collected = @()
+$errors = [ordered]@{}
+$svcErrors = [ordered]@{}
+
+# Use Win32 / .NET APIs: CIM is denied under Win32-OpenSSH network logon tokens (0x80041003).
+$nativeReady = $false
+try {
+  if (-not ('SipNative' -as [type])) {
+    Add-Type -ErrorAction Stop -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class SipNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FILETIME { public uint Low; public uint High; }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetSystemTimes(out FILETIME idle, out FILETIME kernel, out FILETIME user);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MEMORYSTATUSEX {
+        public uint dwLength;
+        public uint dwMemoryLoad;
+        public ulong ullTotalPhys;
+        public ulong ullAvailPhys;
+        public ulong ullTotalPageFile;
+        public ulong ullAvailPageFile;
+        public ulong ullTotalVirtual;
+        public ulong ullAvailVirtual;
+        public ulong ullAvailExtendedVirtual;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
+    private static long ToLong(FILETIME t) { return ((long)t.High << 32) | (long)t.Low; }
+    public static long[] CpuTimes() {
+        FILETIME idle, kernel, user;
+        if (!GetSystemTimes(out idle, out kernel, out user)) return new long[] { -1, -1, -1 };
+        return new long[] { ToLong(idle), ToLong(kernel), ToLong(user) };
+    }
+    public static ulong[] Memory() {
+        var m = new MEMORYSTATUSEX();
+        m.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+        if (!GlobalMemoryStatusEx(ref m)) return new ulong[] { 0, 0 };
+        return new ulong[] { m.ullTotalPhys, m.ullAvailPhys };
+    }
+}
+"@
+  }
+  $nativeReady = $true
+} catch {
+  $nativeReady = $false
+}
+
+$ver = [System.Environment]::OSVersion.VersionString
+$out.os = [ordered]@{ caption = [string]$ver; version = [string]$ver }
+$collected += 'os'
+
+{{if .CPU}}
+try {
+  if (-not $nativeReady) { throw 'SipNative unavailable' }
+  $c1 = [SipNative]::CpuTimes()
+  Start-Sleep -Milliseconds {{.CPUGapMS}}
+  $c2 = [SipNative]::CpuTimes()
+  if ($c1[0] -lt 0 -or $c2[0] -lt 0) { throw 'GetSystemTimes failed' }
+  $idle = [double]($c2[0] - $c1[0])
+  $total = [double](($c2[1] - $c1[1]) + ($c2[2] - $c1[2]))
+  if ($total -le 0) { throw 'GetSystemTimes returned zero delta' }
+  $usage = [math]::Round((1 - ($idle / $total)) * 100, 2)
+  if ($usage -lt 0) { $usage = 0 }
+  if ($usage -gt 100) { $usage = 100 }
+  $out.cpu = [ordered]@{ percent_processor_time = [double]$usage }
+  $collected += 'cpu'
+} catch {
+  $errors['cpu'] = [string]$_.Exception.Message
+}
+{{end}}
+{{if .Mem}}
+try {
+  if (-not $nativeReady) { throw 'SipNative unavailable' }
+  $m = [SipNative]::Memory()
+  if ($m[0] -le 0) { throw 'GlobalMemoryStatusEx failed' }
+  $out.mem = [ordered]@{ total_kb = [uint64]($m[0] / 1024); free_kb = [uint64]($m[1] / 1024) }
+  $collected += 'mem'
+} catch {
+  $errors['mem'] = [string]$_.Exception.Message
+}
+{{end}}
+{{if .ProcCount}}
+try {
+  $out.proc_count = [int](@(Get-Process).Count)
+  $collected += 'proc_count'
+} catch {
+  $errors['proc_count'] = [string]$_.Exception.Message
+}
+{{end}}
+{{if .Disk}}
+$wanted = @({{.DiskList}})
+$items = @()
+try {
+  foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
+    if (-not $d.IsReady) { continue }
+    if ($d.DriveType -ne [System.IO.DriveType]::Fixed) { continue }
+    $dev = $d.Name.TrimEnd('\')
+    if ($wanted.Count -gt 0 -and ($wanted -notcontains $dev)) { continue }
+    $items += [ordered]@{ device_id = $dev; size = [uint64]$d.TotalSize; free_space = [uint64]$d.TotalFreeSpace }
+  }
+  if ($items.Count -eq 0) { throw 'no fixed drive matched' }
+  $out.disk = @($items)
+  $collected += 'disk'
+} catch {
+  $errors['disk'] = [string]$_.Exception.Message
+}
+{{end}}
+{{if .Svc}}
+$names = @({{.SvcList}})
+$svc = [ordered]@{}
+foreach ($n in $names) {
+  $err = @()
+  $status = ''
+  try {
+    $s = Get-Service -Name $n -ErrorAction SilentlyContinue -ErrorVariable err
+    if ($null -ne $s) { $status = [string]$s.Status }
+  } catch {
+    # Status getter may throw under sshd network logon; classify as query failure, never skip silently.
+    $err += $_
+  }
+  if ($status -ne '') {
+    $svc[$n] = $status
+    continue
+  }
+  $cat = ''
+  if ($err.Count -gt 0) { $cat = [string]$err[0].CategoryInfo.Category }
+  # Registry key exists but query failed = permission/context issue; missing key = really absent.
+  $reg = 'HKLM:\SYSTEM\CurrentControlSet\Services\' + $n
+  if (Test-Path -LiteralPath $reg -ErrorAction SilentlyContinue) {
+    $svc[$n] = 'AccessDenied'
+    if ($cat -ne '') { $svcErrors[$n] = $cat } else { $svcErrors[$n] = 'service exists but query failed' }
+  } else {
+    $svc[$n] = 'NotFound'
+  }
+}
+$out.svc = $svc
+if ($svcErrors.Count -gt 0) { $out.svc_errors = $svcErrors }
+$collected += 'svc'
+{{end}}
+
+$out.collected = $collected
+if ($errors.Count -gt 0) { $out.errors = $errors }
+$out | ConvertTo-Json -Depth 6 -Compress

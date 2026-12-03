@@ -22,6 +22,7 @@ type HostRun struct {
 	RunID      string `json:"run_id"`
 	HostID     string `json:"host_id"`
 	Status     string `json:"status"`
+	Health     Health `json:"health"`
 	ErrorCode  string `json:"error_code,omitempty"`
 	ErrorMsg   string `json:"error_msg,omitempty"`
 	DurationMS int64  `json:"duration_ms"`

@@ -11,6 +11,8 @@ type Parsed struct {
 	Sections    map[string]string
 	Want        []model.ItemKey
 	CollectedAt time.Time
+	Disks       []string
+	Gap         time.Duration
 }
 
 // Parser 按 OS 家族解析 section。

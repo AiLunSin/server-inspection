@@ -36,6 +36,21 @@ export PATH
 # 禁止 go 自动联网切换工具链，避免 go.mod 里的 go 版本触发下载
 export GOTOOLCHAIN="${GOTOOLCHAIN:-local}"
 
+# 构建缓存与临时文件放项目内：部分 Windows 环境 %TEMP% / go-build 会出现
+# Access is denied，导致 cgo 与 -race 无端失败。
+if command -v cygpath >/dev/null 2>&1; then
+  _sip_tmp="$(cygpath -m "$_sip_root/.tmpgo")"
+  _sip_cache="$(cygpath -m "$_sip_root/.gocache")"
+else
+  _sip_tmp="$_sip_root/.tmpgo"
+  _sip_cache="$_sip_root/.gocache"
+fi
+mkdir -p "$_sip_root/.tmpgo" "$_sip_root/.gocache"
+export GOTMPDIR="${GOTMPDIR:-$_sip_tmp}"
+export GOCACHE="${GOCACHE:-$_sip_cache}"
+export TMP="$_sip_tmp"
+export TEMP="$_sip_tmp"
+
 if [ "${BASH_SOURCE[0]}" != "$0" ]; then
   echo "dev-env: go=$(command -v go) gcc=$(command -v gcc 2>/dev/null || echo none) CGO_ENABLED=${CGO_ENABLED:-0}"
 fi

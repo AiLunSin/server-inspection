@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -99,6 +101,12 @@ func (c *Collector) Collect(ctx context.Context, h model.Host, want []model.Item
 		res.Elapsed = c.now().Sub(start)
 		return res, err
 	}
+	if h.OSFamily == model.OSWindows {
+		// Windows 走 JSON，不经过行协议。
+		res.Sections = map[string]string{"win.json": string(bytes.TrimSpace(out))}
+		res.Elapsed = c.now().Sub(start)
+		return res, nil
+	}
 	sections, perr := protocol.ParseSections(string(out))
 	if perr != nil {
 		res.Elapsed = c.now().Sub(start)
@@ -111,9 +119,27 @@ func (c *Collector) Collect(ctx context.Context, h model.Host, want []model.Item
 
 func (c *Collector) collectFor(ctx context.Context, client *gossh.Client, h model.Host, want []model.ItemKey) ([]byte, error) {
 	if h.OSFamily == model.OSWindows {
-		return nil, model.ErrorForKind(model.KindOSUnsupported, "Windows 采集将在 M1 提供（T18/T19）")
+		// sshd 预检：同一连接上先确认 PowerShell 可用，失败给出明确错误码（T19）。
+		if _, err := c.output(ctx, client, `powershell -NoProfile -NonInteractive -Command "exit 0"`); err != nil {
+			return nil, windowsPrecheckError(err)
+		}
+		script, err := RenderWindows(want, h.Disks, h.Services, c.cfg.CPUSampleGap.D())
+		if err != nil {
+			return nil, model.ErrorForKind(model.KindBadData, err.Error())
+		}
+		// 脚本经 stdin 传入：Win32-OpenSSH 经 cmd 执行，命令行上限 8191，
+		// -EncodedCommand 的 base64 会超限（"命令行太长"）。
+		out, err := c.runStdin(ctx, client, "powershell -NoProfile -NonInteractive -Command -", script)
+		if err != nil {
+			return nil, windowsPrecheckError(err)
+		}
+		out = bytes.TrimSpace(bytes.TrimPrefix(out, []byte{0xEF, 0xBB, 0xBF}))
+		if !json.Valid(out) {
+			return nil, model.ErrorForKind(model.KindBadData, "windows payload is not valid JSON")
+		}
+		return out, nil
 	}
-	script, err := RenderLinux(want, c.cfg.CPUSampleGap.D())
+	script, err := RenderLinux(want, h.Services, h.Processes, c.cfg.CPUSampleGap.D())
 	if err != nil {
 		return nil, model.ErrorForKind(model.KindBadData, err.Error())
 	}
@@ -214,4 +240,13 @@ func classifyRun(err error, stderr string) error {
 		detail = fmt.Sprintf("%s: %s", detail, strings.TrimSpace(stderr))
 	}
 	return classify(fmt.Errorf("%s", detail))
+}
+
+// windowsPrecheckError 把 PowerShell 不可用映射为 E_WIN_NO_SSHD，超时保持原分类。
+func windowsPrecheckError(err error) error {
+	var ce *model.CollectError
+	if errors.As(err, &ce) && ce.Kind == model.KindTimeout {
+		return err
+	}
+	return model.ErrorForKind(model.KindWinNoSSHD, "Windows 主机未启用 OpenSSH Server 或 PowerShell 不可用")
 }

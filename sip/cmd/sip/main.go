@@ -14,14 +14,20 @@ import (
 	"syscall"
 	"time"
 
+	"sip/internal/alert"
 	"sip/internal/analyze"
 	"sip/internal/analyze/linux"
+	"sip/internal/analyze/windows"
 	"sip/internal/auth"
 	sshcollector "sip/internal/collector/ssh"
 	"sip/internal/config"
 	"sip/internal/engine"
 	"sip/internal/logging"
 	"sip/internal/model"
+	"sip/internal/notify"
+	notifysmtp "sip/internal/notify/smtp"
+	notifywebhook "sip/internal/notify/webhook"
+	"sip/internal/scheduler"
 	"sip/internal/store"
 	"sip/internal/web"
 )
@@ -31,6 +37,9 @@ var version = "0.1.0"
 func main() { os.Exit(run()) }
 
 func run() int {
+	if len(os.Args) > 1 && os.Args[1] == "notify" {
+		return runNotify(os.Args[2:])
+	}
 	var (
 		configPath  string
 		listen      string
@@ -61,9 +70,71 @@ func run() int {
 	return 0
 }
 
+// runNotify 实现 `sip notify <action>`，目前仅支持 test。
+func runNotify(args []string) int {
+	if len(args) == 0 || args[0] != "test" {
+		fmt.Fprintln(os.Stderr, "用法: sip notify test [--config ./config.yaml]")
+		return 2
+	}
+	fs := flag.NewFlagSet("notify test", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	configPath := fs.String("config", "./config.yaml", "配置文件路径")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	return notifyTest(*configPath)
+}
+
+// notifyTest 用一条合成通知验证通知渠道：不启动调度、不写数据库、不跑巡检。
+func notifyTest(configPath string) int {
+	loaded, err := config.Load(configPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	cfg := loaded.Config.Notify
+	channels := buildChannels(cfg)
+	if len(channels) == 0 {
+		fmt.Fprintln(os.Stderr, "未配置通知渠道：请设置 notify.webhook.url 或 notify.smtp.host/to")
+		return 1
+	}
+	if cfg.Webhook != nil && cfg.Webhook.Secret == "" {
+		fmt.Fprintln(os.Stderr, "提示: notify.webhook.secret 为空，将不发送 X-Sip-Signature 签名")
+	}
+	if cfg.SMTP != nil && cfg.SMTP.Username != "" && cfg.SMTP.Password == "" {
+		fmt.Fprintln(os.Stderr, "提示: notify.smtp.password 为空，请检查 password_env 指向的环境变量是否已注入")
+	}
+
+	msg := notify.NewMessage("test", "alert-test", "task-test", "sip-test", "cpu.usage", "",
+		"test", "warning", "test", notify.Float(88.8), "warning>=70", time.Now())
+	ctx := context.Background()
+	failed := 0
+	for _, ch := range channels {
+		start := time.Now()
+		err := ch.Send(ctx, msg)
+		cost := time.Since(start).Round(time.Millisecond)
+		if err != nil {
+			failed++
+			fmt.Printf("[FAIL] %s (%s): %s\n", ch.Name(), cost, logging.RedactString(err.Error()))
+			continue
+		}
+		fmt.Printf("[ OK ] %s (%s)\n", ch.Name(), cost)
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
 func runDemo(listen string) error {
 	log := logging.New("info", "demo", os.Stdout)
-	dir, err := os.MkdirTemp("", "sip-demo-")
+	// 清理上次异常终止残留的演示目录（进程被强杀时 defer 不会执行）。
+	if stale, err := filepath.Glob(".sip-demo-*"); err == nil {
+		for _, d := range stale {
+			_ = os.RemoveAll(d)
+		}
+	}
+	dir, err := os.MkdirTemp(".", ".sip-demo-")
 	if err != nil {
 		return err
 	}
@@ -75,7 +146,8 @@ func runDemo(listen string) error {
 	}
 	defer st.Close()
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if err := st.SeedDemo(ctx); err != nil {
 		return err
 	}
@@ -93,7 +165,11 @@ func runDemo(listen string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("SIP 演示模式已启动: http://127.0.0.1%s\n账号: admin\n密码: %s\n", listen, password)
+	addr := listen
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	fmt.Printf("SIP 演示模式已启动: http://%s\n账号: admin\n密码: %s\n", addr, password)
 	return serve(ctx, listen, srv.Handler(), log)
 }
 
@@ -112,7 +188,8 @@ func runServer(configPath, listen string) error {
 	}
 	defer st.Close()
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if n, err := st.MarkInterrupted(ctx); err == nil && n > 0 {
 		log.Warn("marked interrupted runs", "count", n)
 	}
@@ -122,6 +199,18 @@ func runServer(configPath, listen string) error {
 	if err := st.UpsertTasks(ctx, cfg.Tasks, cfg.Items); err != nil {
 		return err
 	}
+	// 启动对账：任务目标里已删除的主机，其历史告警不能永久悬挂。
+	for _, t := range cfg.Tasks {
+		targets := loaded.TargetHosts(t)
+		ids := make([]string, 0, len(targets))
+		for _, h := range targets {
+			ids = append(ids, h.ID())
+		}
+		if n, err := st.ResolveAlertsForTaskExceptHosts(ctx, t.ID, ids, time.Now()); err == nil && n > 0 {
+			log.Warn("resolved alerts for removed hosts", "task", t.ID, "count", n)
+		}
+	}
+
 	_ = st.AppendAudit(ctx, model.AuditEntry{
 		At: time.Now(), Actor: "system", Action: "config_load", Target: configPath, Result: "success",
 	})
@@ -152,11 +241,46 @@ func runServer(configPath, listen string) error {
 
 	parsers := analyze.NewRegistry()
 	parsers.Register(linux.NewParser())
+	parsers.Register(windows.NewParser())
 
 	eng := engine.New(st, loaded, parsers, col, log)
 	runFunc := func(ctx context.Context, taskID string) (string, error) {
 		return eng.Run(ctx, taskID, model.TriggerManual, time.Now())
 	}
+
+	channels := buildChannels(cfg.Notify)
+	var sink alert.Sink
+	if len(channels) > 0 {
+		disp := notify.NewDispatcher(channels, 256, 2, cfg.Collect.Retry.Max, toDurations(cfg.Collect.Retry.Backoff),
+			func(alertID string, err error) {
+				if err != nil {
+					_ = st.SetAlertNotifyError(context.Background(), alertID, logging.RedactString(err.Error()))
+					return
+				}
+				_ = st.MarkAlertNotified(context.Background(), alertID, time.Now())
+			}, log)
+		disp.Start(ctx)
+		defer func() {
+			stop()
+			disp.Wait()
+		}()
+		sink = disp
+	}
+	eng.SetAlertEvaluator(alert.New(st, sink, cfg.Notify.SuppressWindow.D(), cfg.Notify.RepeatInterval.D(), log))
+
+	mgr := scheduler.New(eng, cfg.Tasks, log, func(e scheduler.Event) {
+		_ = st.AppendAudit(context.Background(), model.AuditEntry{
+			At: e.At, Actor: "scheduler", Action: "task_" + e.Kind, Target: e.TaskID, Result: e.Kind,
+		})
+	})
+	if err := mgr.Start(ctx); err != nil {
+		return err
+	}
+	defer mgr.Stop()
+
+	maint := scheduler.NewMaintenance(st, cfg.Storage.Retention.DetailDays, cfg.Storage.Retention.RollupDays, log)
+	maint.Start(ctx)
+	defer maint.Stop()
 
 	if listen == "" {
 		listen = cfg.Server.Listen
@@ -195,13 +319,33 @@ func ensureAdmin(st *store.Store, username, password string) error {
 	return nil
 }
 
+func buildChannels(n model.NotifyConfig) []notify.Channel {
+	var out []notify.Channel
+	if n.Webhook != nil && n.Webhook.URL != "" {
+		out = append(out, notifywebhook.New(n.Webhook.URL, n.Webhook.Secret, n.Webhook.Headers))
+	}
+	if n.SMTP != nil && n.SMTP.Host != "" && len(n.SMTP.To) > 0 {
+		out = append(out, &notifysmtp.Mailer{
+			Host: n.SMTP.Host, Port: n.SMTP.Port, StartTLS: n.SMTP.StartTLS,
+			Username: n.SMTP.Username, Password: n.SMTP.Password,
+			From: n.SMTP.From, To: n.SMTP.To,
+		})
+	}
+	return out
+}
+
+func toDurations(in []model.Duration) []time.Duration {
+	out := make([]time.Duration, 0, len(in))
+	for _, d := range in {
+		out = append(out, d.D())
+	}
+	return out
+}
+
 func serve(ctx context.Context, addr string, handler http.Handler, log *slog.Logger) error {
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	select {
 	case err := <-errCh:
