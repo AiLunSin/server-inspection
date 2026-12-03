@@ -1,14 +1,16 @@
-# 快速开始
+# Quick start
 
-以下步骤假设当前目录是 `sip/`。
+**English** · [简体中文](./quickstart.zh-CN.md)
 
-## 1. 运行演示（5 分钟内看到结果）
+The commands below assume the working directory is `sip/`. Back to the [README](../../README.md).
+
+## 1. Run the demo (first result in five minutes)
 
 ```bash
 go run ./cmd/sip --demo
 ```
 
-预期输出：
+Expected output:
 
 ```text
 初始管理员账号: admin
@@ -16,107 +18,92 @@ go run ./cmd/sip --demo
 SIP 演示模式已启动: http://127.0.0.1:8080
 ```
 
-浏览器打开 <http://127.0.0.1:8080>，使用 `admin` / `demo` 登录。演示数据包含两台主机、
-三次巡检和三条不同状态的告警。
+Open <http://127.0.0.1:8080> and log in as `admin` / `demo`. The seed data contains two hosts, three runs and three alerts in different states.
 
-可用 `SIP_DEMO_PASSWORD` 覆盖演示口令。
+Set `SIP_DEMO_PASSWORD` to use a different demo password.
 
-## 2. 接入真实主机
+## 2. Connect real hosts
 
 ```bash
 cp examples/config.yaml config.yaml
 ```
 
-至少修改 `hosts` 的 `address` / `auth`，以及 `tasks[].targets`。口令登录必须用环境变量：
+At minimum, edit `address` and `auth` under `hosts`, and `tasks[].targets`. Password authentication must be injected through environment variables:
 
 ```bash
 export WIN_DB01_PASS='your-password'
 export SIP_ADMIN_PASSWORD='choose-a-strong-password'
 ```
 
-Windows PowerShell 下用 `$env:WIN_DB01_PASS="your-password"` 代替 `export`；变量只在当前窗口生效。
+On Windows PowerShell, use `$env:WIN_DB01_PASS="your-password"`; the variable only lives in the current window.
 
-启动：
+Start the server:
 
 ```bash
 go run ./cmd/sip --config config.yaml
 ```
 
-首次启动会在 `storage.path`（默认 `./data/sip.db`）创建 SQLite。
+The SQLite file is created at `storage.path` (default `./data/sip.db`) on first start.
 
-## 3. 验证
+## 3. Verify
 
 ```bash
 curl -s http://127.0.0.1:8080/healthz        # ok
 curl -s http://127.0.0.1:8080/readyz         # ready
 ```
 
-通知渠道可以单独验证，不必启动服务或等待巡检：
+Notification channels can be checked without starting the server or waiting for an inspection:
 
 ```bash
 go run ./cmd/sip notify test --config config.yaml
 ```
 
-预期输出每个渠道一行 `[ OK ] webhook (8ms)` / `[ OK ] smtp (1203ms)`；任一路失败打印原因并以退出码 1 结束。
-失败原因也会写入告警的 `notify_error`（仅落库，页面不展示）。
-该命令只发一条合成通知（`event=test`），不写数据库、不触发巡检。
+Each channel prints one line, `[ OK ] webhook (8ms)` or `[ OK ] smtp (1203ms)`. A failed channel prints the reason and exits with code 1; the same reason is stored in the alert's `notify_error` field (database only, not shown in the UI). The command sends one synthetic event (`event=test`) and writes nothing to the database.
 
-登录后可访问：
+Pages available after login:
 
-- `/` 总览（健康/警告/严重主机数）
-- `/hosts` 主机列表；点击名称进入主机详情与 7 天趋势
-- `/runs` 历史报告；详情页可导出 Markdown / HTML
-- `/alerts` 告警与确认
+- `/` overview of healthy / warning / critical hosts
+- `/hosts` host list; the detail page shows a 7-day trend
+- `/runs` run history; each run exports to Markdown or HTML
+- `/alerts` alerts and acknowledgement
 
-## 4. 触发一次巡检
+## 4. Trigger an inspection
 
-在任务没有到周期时，可在报告中通过 `POST /tasks/{id}/run` 触发；也可以等 cron/interval
-到点。调度器会在审计日志中记录 trigger / missed / overlap_skip / error。
+Outside the schedule, trigger a run from the report page with `POST /tasks/{id}/run`, or wait for cron / interval. The scheduler records trigger, missed, overlap_skip and error events in the audit log.
 
-## 5. 常见问题
+## 5. Troubleshooting
 
-| 现象 | 处理 |
+| Symptom | What to check |
 |---|---|
-| 启动报 `E_CONFIG_MISSING` | 确认 `--config` 路径存在 |
-| 启动报 `E_CONFIG_INVALID_VALUE` | 按提示修正字段；`disks` 支持 `/` 与 `C:` |
-| 主机报 `E_AUTH` | 检查私钥权限/用户名；口令必须由 `*_env` 注入 |
-| 主机报 `E_HOSTKEY_MISMATCH` | Host Key 变化，确认是否重装/中间人；更新 `known_hosts` |
-| Windows 报 `E_WIN_NO_SSHD` | 目标机启用 OpenSSH Server 与 PowerShell |
-| 告警不推送 | 检查 `notify` 配置；`alerts.notify_error` 会记录失败原因 |
-| 端口占用 `E_PORT_IN_USE` | 用 `--listen :其他端口` 或修改 `server.listen` |
+| `E_CONFIG_MISSING` on startup | Verify the `--config` path |
+| `E_CONFIG_INVALID_VALUE` on startup | Fix the reported field; `disks` accepts `/` and `C:` |
+| Host reports `E_AUTH` | Check key permissions and user name; passwords must come from `*_env` |
+| Host reports `E_HOSTKEY_MISMATCH` | The host key changed. Confirm a reinstall or a man-in-the-middle, then update `known_hosts` |
+| Windows reports `E_WIN_NO_SSHD` | Enable OpenSSH Server and PowerShell on the target |
+| Alerts are not delivered | Check `notify`; the failure is recorded in `alerts.notify_error` |
+| `E_PORT_IN_USE` | Use `--listen :port` or change `server.listen` |
 
-## 6. 数据与保留
+## 6. Data and retention
 
-- 明细：默认 30 天（`storage.retention.detail_days`）
-- 小时聚合：默认 365 天（`storage.retention.rollup_days`）
-- 维护任务每分钟检查；整点后聚合上一小时，每天 03:00 后清理过期数据
+- Detail samples: 30 days by default (`storage.retention.detail_days`)
+- Hourly rollups: 365 days by default (`storage.retention.rollup_days`)
+- A maintenance job runs every minute; it rolls up the previous hour after the hour boundary and purges expired data after 03:00 each day
 
-## 7. 已验证 / 未验证环境
+## 7. Verified and unverified environments
 
-已在开发机联调通过：
+Verified on a development machine:
 
-- Linux 采集：QEMU 虚拟机中的 Alpine 3.21 + OpenSSH 9.9，走真实 TCP/SSH，
-  覆盖 `cpu.usage`、`mem.usage`、`disk.usage`、`proc.count`、`service.state`，
-  主机密钥为 TOFU 并落库复用，第二次巡检不再重新信任。
-- Windows 采集（真实 Win32-OpenSSH 9.5 + 网络登录令牌）：CPU 用 `GetSystemTimes`、内存用
-  `GlobalMemoryStatusEx`、磁盘用 `DriveInfo`，5 个采集项全部 `ok`；`Winmgmt` 因权限显式标为
-  `AccessDenied`（不再误报 `NotFound`，默认规则不告警），`Spooler` 为 `Running`。
-- 实现约束（已在真实 sshd 上踩到）：
-  - 脚本经 stdin（`powershell -Command -`）传入，避免 cmd 8191 命令行上限；
-  - 脚本模板保持纯 ASCII：PowerShell 5.1 按 ANSI 解码非 ASCII 注释时，行尾可能被解成续行符，
-    把下一条语句并入注释（表现为服务项静默缺失）。
-- 告警链路：阈值命中 → Webhook（`X-Sip-Signature` HMAC-SHA256 验签通过）→
-  SMTP（465 implicit TLS，本地收信端收到邮件）。
-- 真实 SMTP 投递（2026-12-04）：QQ 邮箱（个人版）`smtp.qq.com:465` 隐式 TLS + 授权码，
-  用 `sip notify test` 向收件方邮箱发送成功（1.46s），收件方确认邮件到达，
-  主题与正文完整、无乱码。
-- 真实公网 Webhook 网关（2026-12-04）：`webhook.site` 临时端点收到 HTTP/2 POST
-  （265 字节 JSON），带 `X-Sip-Event: test` 与 `X-Sip-Signature: sha256=...`；
-  用独立实现（PowerShell `HMACSHA256`）对原始 body 重算签名，结果一致。
-- 采集失败隔离、重试与超时由 `scripts/gate.sh` 的单元/集成测试覆盖。
+- Linux collection: Alpine 3.21 + OpenSSH 9.9 in QEMU over real TCP/SSH, covering `cpu.usage`, `mem.usage`, `disk.usage`, `proc.count` and `service.state`. Host keys were trusted on first use and reused from the database, so the second run did not re-trust them.
+- Windows collection on real Win32-OpenSSH 9.5 with a network logon token: CPU via `GetSystemTimes`, memory via `GlobalMemoryStatusEx`, disks via `DriveInfo`; all five items returned `ok`. `Winmgmt` was reported as `AccessDenied` instead of `NotFound` and did not alert under the default rules; `Spooler` was `Running`.
+- Implementation constraints found against a real sshd:
+  - Scripts go through stdin (`powershell -Command -`) because cmd caps the command line at 8191 characters.
+  - Script templates stay pure ASCII. When PowerShell 5.1 decodes non-ASCII comments as ANSI, a trailing byte can become a line continuation and swallow the next statement, which shows up as a silently missing service.
+- Alert path: threshold hit → Webhook (`X-Sip-Signature` HMAC-SHA256 verified) → SMTP (implicit TLS on 465, received by a local TLS listener).
+- Real SMTP delivery (2026-12-04): QQ Mail personal account, `smtp.qq.com:465`, implicit TLS with an app password. `sip notify test` delivered in 1.46s; the recipient confirmed the message arrived with intact subject and body.
+- Real public webhook endpoint (2026-12-04): `webhook.site` received an HTTP/2 POST (265-byte JSON) with `X-Sip-Event: test` and `X-Sip-Signature: sha256=...`. The signature was recomputed over the raw body with an independent implementation (PowerShell `HMACSHA256`) and matched.
+- Failure isolation, retries and timeouts are covered by the unit and integration tests run by `scripts/gate.sh`.
 
-仍未在开发机验证，需要自备环境：
+Not yet verified on a development machine; bring your own environment:
 
-- 企业邮箱（如 `smtp.exmail.qq.com`）：域策略、发件人一致性校验、IP 白名单需现场确认。
-  本次用 QQ 邮箱个人版覆盖的是“真实公网 SMTP + 授权码 + 465 隐式 TLS”链路。
-- 需要自定义鉴权的内部网关（token header、来源 IP 白名单）：本次公网端点未启用鉴权。
+- Enterprise mail gateways such as `smtp.exmail.qq.com`: domain policy, sender alignment and IP allowlists need to be confirmed on site. The QQ Mail personal account only covers the "public SMTP + app password + implicit TLS on 465" path.
+- Internal endpoints with custom authentication (token headers, source IP allowlists). The public endpoint used above had no authentication.
