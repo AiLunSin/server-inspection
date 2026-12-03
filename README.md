@@ -1,5 +1,6 @@
 # server-inspection · 服务器巡检平台
 
+[![ci](https://github.com/AiLunSin/server-inspection/actions/workflows/ci.yml/badge.svg)](https://github.com/AiLunSin/server-inspection/actions/workflows/ci.yml)
 [![go](https://img.shields.io/badge/go-1.26%2B-00ADD8.svg)](./sip/go.mod)
 [![tests](https://img.shields.io/badge/tests-114-2ea44f.svg)](README.md#开发)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
