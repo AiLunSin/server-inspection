@@ -1,0 +1,80 @@
+# SIP 服务器巡检平台 · 示例配置（复制为 config.yaml 后按需修改）
+# 一期配置变更需重启生效；Web 只读配置。
+
+server:
+  listen: ":8080"
+  tls: { enabled: false, cert: "", key: "" }
+  trust_proxy: false
+
+auth:
+  session_ttl: 12h
+  # 首次启动若 users 表为空，会自动生成随机管理员密码并打印到 stdout
+
+storage:
+  path: "./data/sip.db"
+  retention: { detail_days: 30, rollup_days: 365 }
+
+logging:
+  level: info               # debug|info|warn|error
+
+collect:
+  concurrency: 10
+  connect_timeout: 3s
+  command_timeout: 4s
+  host_budget: 5s
+  cpu_sample_gap: 500ms
+  retry: { max: 3, backoff: [1s, 2s, 4s] }
+  ssh:
+    known_hosts: "~/.ssh/known_hosts"   # 留空则使用库内 TOFU 指纹
+    insecure_ignore_host_key: false
+
+# 全局默认采集项；任务生效集合 = task.items ?? 全局
+items:
+  - cpu.usage
+  - mem.usage
+  - disk.usage
+
+hosts:
+  - name: web-01
+    address: 10.0.0.11
+    port: 22
+    os_family: linux            # linux | windows
+    auth: { type: key, user: sip, key_path: "~/.ssh/id_ed25519" }
+    disks: ["/"]
+    services: ["nginx"]
+    processes: ["nginx"]
+  - name: win-db-01
+    address: 10.0.0.21
+    os_family: windows
+    auth: { type: password, user: "sip", password_env: "WIN_DB01_PASS" }
+    disks: ["C:"]
+    services: ["MSSQLSERVER"]
+
+tasks:
+  - id: daily-core
+    name: 核心主机每日巡检
+    cron: "0 2 * * *"
+    timezone: Asia/Shanghai
+    items: [cpu.usage, mem.usage, disk.usage, proc.count, service.state]
+    targets: [web-01, win-db-01]     # 空 = 全部启用主机
+    failed_as: critical              # critical | warning
+    thresholds:
+      cpu.usage:  { warning: 70, critical: 90, for: 3 }
+      mem.usage:  { warning: 80, critical: 92, for: 3 }
+      disk.usage: { warning: 80, critical: 90, for: 1 }
+      service.state: { warning_on: ["inactive", "failed"] }
+
+notify:
+  suppress_window: 10m      # 同一告警抑制窗口
+  repeat_interval: 1h       # 持续告警重复提醒间隔
+  webhook:
+    url: "https://example.com/hook"
+    secret_env: "HOOK_SECRET"
+  smtp:
+    host: "smtp.example.com"
+    port: 587
+    starttls: true
+    username: "alerts@example.com"
+    from: "sip@example.com"
+    to: ["ops@example.com"]
+    password_env: "SMTP_PASSWORD"
