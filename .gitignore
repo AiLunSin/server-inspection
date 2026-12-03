@@ -1,0 +1,13 @@
+# 便携工具链不入库（体积大、可重建）
+.tools/
+
+# 构建产物与运行时数据
+sip/dist/
+sip/data/
+*.db
+*.db-shm
+*.db-wal
+config.yaml
+
+# 本地 agent 记忆，不入库
+.workbuddy/

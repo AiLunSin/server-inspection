@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main>
+  <h1>报告 {{.Run.Run.ID}}</h1>
+  <p class="hint">任务 {{.Run.Run.TaskID}} · 触发 {{.Run.Run.Trigger}} · 评级 <span class="health-{{.Run.Run.Overall}}">{{.Run.Run.Overall}}</span></p>
+
+  <h2>主机结果</h2>
+  {{if .Run.HostRuns}}
+  <table>
+    <tr><th>主机</th><th>状态</th><th>错误码</th><th>耗时</th></tr>
+    {{range .Run.HostRuns}}
+    <tr>
+      <td><a href="/hosts">{{.HostID}}</a></td>
+      <td>{{.Status}}</td>
+      <td>{{if .ErrorCode}}{{.ErrorCode}}{{else}}—{{end}}</td>
+      <td>{{.DurationMS}} ms</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="empty">本报告没有主机结果。</div>
+  {{end}}
+
+  <h2>采集明细</h2>
+  {{range .Groups}}
+  <table style="margin-bottom:16px">
+    <tr><th colspan="4">主机 {{.HostID}}</th></tr>
+    <tr><th>采集项</th><th>实例</th><th>值</th><th>状态</th></tr>
+    {{range .Samples}}
+    <tr>
+      <td>{{.Key}}</td>
+      <td>{{if .Instance}}{{.Instance}}{{else}}—{{end}}</td>
+      <td>{{printf "%.1f" .Value}}{{if .Unit}} {{.Unit}}{{end}}</td>
+      <td>{{.Status}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="empty">本报告没有采集明细。</div>
+  {{end}}
+</main>
+</body>
+</html>

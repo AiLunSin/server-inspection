@@ -1,0 +1,15 @@
+# 统一 LF：远端 `sh -s` 执行的采集脚本带 CR 会直接语法错误；
+# gofmt / CI 也按 LF 判等，Windows 编辑器保存成 CRLF 会污染整个仓库。
+* text=auto eol=lf
+
+*.exe binary
+*.dll binary
+*.zip binary
+*.db binary
+*.db-shm binary
+*.db-wal binary
+
+# Windows 侧脚本保留 CRLF，避免个别老编辑器显示错行
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

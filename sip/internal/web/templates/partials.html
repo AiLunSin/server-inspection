@@ -1,0 +1,56 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · SIP 巡检平台</title>
+<style>
+  :root { --bg:#0f172a; --panel:#111c33; --line:#22314f; --fg:#e6edf7; --muted:#8aa0bf; --ok:#2ea043; --warn:#d29922; --crit:#da3633; --accent:#3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); }
+  a { color:var(--accent); text-decoration:none; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--panel); }
+  .topbar strong { font-size:16px; letter-spacing:.5px; }
+  .nav a { margin-right:16px; color:var(--fg); opacity:.85; }
+  .nav a:hover { opacity:1; }
+  main { max-width:1080px; margin:0 auto; padding:24px; }
+  h1 { font-size:22px; margin:0 0 18px; }
+  h2 { font-size:16px; margin:22px 0 10px; color:var(--muted); font-weight:600; }
+  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card span { display:block; color:var(--muted); font-size:12px; margin-bottom:8px; }
+  .card b { font-size:22px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--muted); font-weight:600; }
+  tr:last-child td { border-bottom:none; }
+  .empty { background:var(--panel); border:1px dashed var(--line); border-radius:10px; padding:28px; color:var(--muted); }
+  .hint { color:var(--muted); font-size:13px; }
+  .err { color:var(--crit); }
+  .health-healthy { color:var(--ok); }
+  .health-warning { color:var(--warn); }
+  .health-critical { color:var(--crit); }
+  .health-unknown { color:var(--muted); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line); font-size:12px; }
+  .login { display:flex; min-height:100vh; align-items:center; justify-content:center; }
+  .login form { width:320px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:26px; }
+  .login h1 { margin-bottom:18px; }
+  .login label { display:block; font-size:13px; color:var(--muted); margin-bottom:14px; }
+  .login input { width:100%; margin-top:6px; padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+  button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:9px 14px; cursor:pointer; font-size:13px; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--fg); }
+  code { background:#0b1220; padding:2px 6px; border-radius:5px; }
+</style>
+{{end}}
+
+{{define "nav"}}
+<div class="topbar">
+  <strong>SIP 巡检平台</strong>
+  {{if .User}}
+  <span class="nav">
+    <a href="/">总览</a><a href="/hosts">主机</a><a href="/runs">报告</a><a href="/alerts">告警</a>
+    <form method="post" action="/logout" style="display:inline"><button class="ghost" type="submit">退出</button></form>
+  </span>
+  {{else}}
+  <span class="nav"><a href="/login">登录</a></span>
+  {{end}}
+</div>
+{{end}}

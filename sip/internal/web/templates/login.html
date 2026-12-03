@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body class="login">
+  <form method="post" action="/login">
+    <h1>登录 SIP</h1>
+    {{if .LoginError}}<p class="err">{{.LoginError}}</p>{{end}}
+    <label>用户名<input name="username" autocomplete="username" required></label>
+    <label>密码<input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">进入</button>
+    {{if .Demo}}<p class="hint">Demo 模式：默认账号 admin / demo（可用 SIP_DEMO_PASSWORD 覆盖）</p>{{end}}
+  </form>
+</body>
+</html>

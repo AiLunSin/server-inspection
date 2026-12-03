@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main>
+  <h1>告警</h1>
+  {{if .Alerts}}
+  <table>
+    <tr><th>级别</th><th>主机</th><th>采集项</th><th>值</th><th>状态</th><th>最近时间</th><th>操作</th></tr>
+    {{range .Alerts}}
+    <tr>
+      <td>{{.Level}}</td>
+      <td>{{.HostID}}</td>
+      <td>{{.ItemKey}}{{if .Instance}}:{{.Instance}}{{end}}</td>
+      <td>{{printf "%.1f" .Value}}</td>
+      <td>{{.Status}}</td>
+      <td>{{.LastAt.Format "2006-01-02 15:04:05"}}</td>
+      <td>
+        {{if ne (printf "%s" .Status) "resolved"}}
+        <form method="post" action="/alerts/{{.ID}}/ack"><button class="ghost" type="submit">确认</button></form>
+        {{else}}—{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="empty">暂无告警。</div>
+  {{end}}
+</main>
+</body>
+</html>

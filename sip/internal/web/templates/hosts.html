@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main>
+  <h1>主机</h1>
+  {{if .Hosts}}
+  <table>
+    <tr><th>名称</th><th>地址</th><th>OS</th><th>启用</th><th>最近状态</th></tr>
+    {{range .Hosts}}
+    <tr>
+      <td>{{.Name}}</td>
+      <td>{{.Address}}:{{.Port}}</td>
+      <td>{{.OSFamily}}</td>
+      <td>{{if .IsEnabled}}是{{else}}否{{end}}</td>
+      <td>{{with index $.HostStatus .Name}}{{.}}{{else}}—{{end}}</td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="empty">暂无主机数据。</div>
+  {{end}}
+</main>
+</body>
+</html>

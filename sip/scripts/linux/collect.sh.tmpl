@@ -1,0 +1,10 @@
+export LC_ALL=C LANG=C
+echo '@@sip:begin'
+{{if .CPU}}echo '@@sip:section proc.stat.1'; cat /proc/stat{{end}}
+{{if .CPU}}echo '@@sip:section clock'; getconf CLK_TCK 2>/dev/null || echo 100{{end}}
+{{if .Mem}}echo '@@sip:section proc.meminfo'; cat /proc/meminfo{{end}}
+{{if .CPU}}
+if sleep {{.Gap}} 2>/dev/null; then :; else sleep 1; fi
+echo '@@sip:section proc.stat.2'; cat /proc/stat
+{{end}}
+echo '@@sip:end'

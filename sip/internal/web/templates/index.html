@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main>
+  <h1>总览</h1>
+  {{if eq .HostCount 0}}
+  <div class="empty">
+    <p>还没有被巡检主机。</p>
+    <p>复制 <code>examples/config.yaml</code>，把 <code>hosts</code> 填上，然后重启即可。</p>
+  </div>
+  {{else}}
+  <div class="cards">
+    <div class="card"><span>主机总数</span><b>{{.HostCount}}</b></div>
+    <div class="card"><span>触发中告警</span><b>{{.Firing}}</b></div>
+    <div class="card"><span>最近巡检</span><b>{{if .Latest}}{{.Latest.PlannedAt.Format "2006-01-02 15:04"}}{{else}}—{{end}}</b></div>
+    <div class="card"><span>最近评级</span><b class="health-{{if .Latest}}{{.Latest.Overall}}{{else}}unknown{{end}}">{{if .Latest}}{{.Latest.Overall}}{{else}}—{{end}}</b></div>
+  </div>
+  <h2>快捷入口</h2>
+  <p><a href="/hosts">查看主机</a> · <a href="/runs">查看历史报告</a> · <a href="/alerts">查看告警</a></p>
+  {{end}}
+</main>
+</body>
+</html>
